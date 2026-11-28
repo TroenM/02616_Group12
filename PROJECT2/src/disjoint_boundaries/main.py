@@ -11,6 +11,7 @@ from disjoint_boundaries.functions import jacobi_iteration, FunctionHandler # is
 from disjoint_boundaries.mpi_helper import (
     create_comm_datatypes,
 ) # isort: skip
+
 from mpi4py import MPI  # isort: skip
 
 # Read arguments

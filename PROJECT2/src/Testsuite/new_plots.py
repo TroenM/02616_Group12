@@ -97,6 +97,7 @@ def summarize(runs):
 
 def _save(fig, figs, name):
     os.makedirs(figs, exist_ok=True)
+    fig.tight_layout()
     fig.savefig(os.path.join(figs, name))
     plt.close(fig)
     print("wrote", os.path.join(figs, name))
@@ -304,6 +305,22 @@ def plot_bandwidth(runs, figs):
     _save(fig, figs, "bandwidth.png")
 
 
+def plot_mem_bandwidth(runs, figs):
+    app = runs[runs.P > 1].dropna(subset=["bw_eff"])
+    if app.empty:
+        return
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    for (impl, mapping), g in app.groupby(["impl", "mapping"]):
+        ax.plot(g.N**3 * 4 * 1e-9, g.mem_rate, marker = ".", label=f"{_label(impl, mapping)}")
+    # ax.set_xscale("log", base=2)
+    # ax.set_yscale("log")
+    ax.set_xlabel("Probelm size [GB]")
+    ax.set_ylabel("bandwidth [GB/s]")
+    ax.legend(fontsize=7)
+    _save(fig, figs, "membandwidth.png")
+
+
+
 def plot_convergence(s, figs, tag="conv"):
     d = s[s.tag == tag]
     if d.N.nunique() < 2:
@@ -350,3 +367,4 @@ if __name__ == "__main__":
     if a.run or not noconv.empty:
         plot_rank_timings(a.run or noconv.sort_values(["P", "N"]).file.iloc[-1], a.figs)
     plot_bandwidth(runs, a.figs)
+    plot_mem_bandwidth(runs, a.figs)
