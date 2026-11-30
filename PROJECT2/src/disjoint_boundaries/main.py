@@ -4,15 +4,15 @@ from time import perf_counter
 
 import numpy as np
 # Need to import njit before mpi to avoid segfaults
-from numba import njit  # isort: skip 
-from mpi4py import MPI  # isort: skip
 
-from disjoint_boundaries.arguments import get_args
-from disjoint_boundaries.functions import jacobi_range, sol
+
+from disjoint_boundaries.arguments import get_args # isort: skip
+from disjoint_boundaries.functions import jacobi_iteration, FunctionHandler # isort: skip
 from disjoint_boundaries.mpi_helper import (
     create_comm_datatypes,
-    get_local_extent,
-)
+) # isort: skip
+
+from mpi4py import MPI  # isort: skip
 
 # Read arguments
 t_setup = -perf_counter()
@@ -31,7 +31,7 @@ P = cart_comm.Get_size()
 coords = cart_comm.Get_coords(rank)
 
 if rank == 0:
-    print(f"{MAXIT=}, {TOL=}, {dims=}")
+    print(f"{MAXIT=}, {TOL=}, {dims=}, {Nx=}")
 
 # Link communications across ranks
 neighbors = {}
@@ -39,25 +39,9 @@ for axis in range(3):
     backwards, forwards = cart_comm.Shift(axis, 1)
     neighbors[axis] = {"forward": forwards, "backward": backwards}
 
-# Get local sizes and limits
-nx, x_start, x_end = get_local_extent(Nx, dims[0], coords[0])
-ny, y_start, y_end = get_local_extent(Ny, dims[1], coords[1])
-nz, z_start, z_end = get_local_extent(Nz, dims[2], coords[2])
-
-# Define derived constants
-deltax, deltay, deltaz = (
-    2 / (Nx + 1),
-    2 / (Ny + 1),
-    2 / (Nz + 1),
-)  # Assuming domain is [-1, 1] in all directions
-delta = (deltax, deltay, deltaz)
-
-# Get the physical orign of the rank
-phys_origin = (-1 + x_start * deltax, -1 + y_start * deltay, -1 + z_start * deltaz)
-
-# Dryfire jit
-_dummy = np.zeros((3, 3, 3))
-jacobi_range(_dummy, _dummy.copy(), (1, 2), (1, 2), (1, 2), delta, phys_origin)
+functions_handler = FunctionHandler((Nx, Ny, Nz), dims, coords)
+nx, ny, nz = functions_handler.get_local_n()
+detlasq_rhs = functions_handler.get_deltasq_rhs().astype(np.float32)
 
 # Define the communication datatypes
 datatypes = create_comm_datatypes(nx, ny, nz, MPI.FLOAT)
@@ -66,8 +50,10 @@ datatypes = create_comm_datatypes(nx, ny, nz, MPI.FLOAT)
 u_curr = np.zeros((nx + 2, ny + 2, nz + 2), dtype=np.float32)
 u_new = np.zeros_like(u_curr)
 
+# Warm-up JIT with the exact argument types used in the loop
+jacobi_iteration(u_curr, u_new, detlasq_rhs, (1, 2), (1, 2), (1, 2))
+
 # Main loop
-# TODO: move to a seperate function once it works
 recv_reqs = []
 send_reqs = []
 residual = -1
@@ -75,6 +61,7 @@ t_setup += perf_counter()
 t_compute = 0.0
 t_comm_p2p = 0.0
 t_comm_coll = 0.0
+cart_comm.Barrier()          # all ranks start the clock together
 t_total = -perf_counter()
 
 n_iter = 0
@@ -112,7 +99,7 @@ for iter in range(MAXIT):
     # Compute interior points
     res_sq = 0
     t_compute -= perf_counter()
-    res_sq += jacobi_range(u_curr, u_new, (2, nx), (2, ny), (2, nz), delta, phys_origin)
+    res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (2, ny), (2, nz))
     t_compute += perf_counter()
 
     # TODO: Consider whether we need to wait for all recv_reqs to finish before fitting boundaries
@@ -120,38 +107,22 @@ for iter in range(MAXIT):
     MPI.Request.Waitall(recv_reqs)
     t_comm_p2p += perf_counter()
 
-    # Left boundary
+    # X faces (full j and k)
     t_compute -= perf_counter()
-    res_sq += jacobi_range(
-        u_curr, u_new, (1, 2), (1, ny + 1), (1, nz + 1), delta, phys_origin
-    )
-
-    # Top boundary
-    res_sq += jacobi_range(
-        u_curr, u_new, (1, nx + 1), (1, 2), (1, nz + 1), delta, phys_origin
-    )
-
-    # Front boundary
-    res_sq += jacobi_range(
-        u_curr, u_new, (1, nx + 1), (1, ny + 1), (1, 2), delta, phys_origin
-    )
-
-    # Right boundary
+    res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (1, 2), (1, ny + 1), (1, nz + 1))
     if nx > 1:
-        res_sq += jacobi_range(
-            u_curr, u_new, (nx, nx + 1), (1, ny + 1), (1, nz + 1), delta, phys_origin
-        )
-    # Bottom boundary
-    if ny > 1:
-        res_sq += jacobi_range(
-            u_curr, u_new, (1, nx + 1), (ny, ny + 1), (1, nz + 1), delta, phys_origin
-        )
+        res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (nx, nx + 1), (1, ny + 1), (1, nz + 1))
 
-    # Back boundary
+    # Y faces (interior i, full k)
+    res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (1, 2), (1, nz + 1))
+    if ny > 1:
+        res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (ny, ny + 1), (1, nz + 1))
+
+    # Z faces (interior i and j)
+    res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (2, ny), (1, 2))
     if nz > 1:
-        res_sq += jacobi_range(
-            u_curr, u_new, (1, nx + 1), (1, ny + 1), (nz, nz + 1), delta, phys_origin
-        )
+        res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (2, ny), (nz, nz + 1))
+
     t_compute += perf_counter()
 
     # Ensure neighbors have recieved boundaries before overwriting
@@ -173,13 +144,12 @@ for iter in range(MAXIT):
 t_total += perf_counter()
 t_other = t_total - (t_compute + t_comm_p2p + t_comm_coll)
 
-# Run local test of solution
-local_x = phys_origin[0] + np.arange(1, nx + 1) * deltax
-local_y = phys_origin[1] + np.arange(1, ny + 1) * deltay
-local_z = phys_origin[2] + np.arange(1, nz + 1) * deltaz
-X, Y, Z = np.meshgrid(local_x, local_y, local_z, indexing="ij")
-true_sol = sol(X, Y, Z)
+###########################################
+#### Computation done packaging output ####
+###########################################
 
+# Run local test of solution
+true_sol = functions_handler.get_sol()
 u_interior = u_curr[1:-1, 1:-1, 1:-1]
 
 # Halo traffic per iteration (only real neighbors)
@@ -192,9 +162,14 @@ for axis in range(3):
             msgs_per_iter += 1
             bytes_per_iter += face_elems[axis] * u_curr.itemsize
 
+FLOPS_PER_POINT = 9
+MEM_OPS_PER_POINT = 11
+
 bytes_sent_local = bytes_per_iter * n_iter
 n_msgs_local = msgs_per_iter * n_iter
 work_local = nx * ny * nz
+flops_local = work_local * n_iter * FLOPS_PER_POINT
+mem_ops_local = work_local * n_iter * MEM_OPS_PER_POINT
 
 # Global error_Linf and u_norm (RMS of u)
 local_max_err = float(np.max(np.abs(true_sol - u_interior)))
@@ -214,6 +189,8 @@ t_setup_all = cart_comm.gather(t_setup, root=0)
 work_all = cart_comm.gather(work_local, root=0)
 bytes_sent_all = cart_comm.gather(bytes_sent_local, root=0)
 n_msgs_all = cart_comm.gather(n_msgs_local, root=0)
+flops_all = cart_comm.gather(flops_local, root=0)
+mem_ops_all = cart_comm.gather(mem_ops_local, root=0)
 coords_all = cart_comm.gather(coords, root=0)
 
 # Clean up
@@ -224,13 +201,15 @@ cart_comm.Free()
 
 # Save everything
 if rank == 0:
-    out_dir = os.path.join(args.outdir, args.tag, args.impl)
+    mapping = getattr(args, "mapping", "default")
+    out_dir = os.path.join(args.outdir, args.tag, args.impl, mapping)
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(out_dir, f"N{Nx}_P{P}_rep{args.rep}.npz")
 
     meta = json.dumps(
         {
             "impl": args.impl,
+            "mapping": mapping,
             "tag": args.tag,
             "dims": list(dims),
             "nodes": [Nx, Ny, Nz],
@@ -245,9 +224,11 @@ if rank == 0:
         work=np.array(work_all, dtype=np.int64),
         bytes_sent=np.array(bytes_sent_all, dtype=np.int64),
         n_msgs=np.array(n_msgs_all, dtype=np.int64),
+        flops=np.array(flops_all, dtype=np.int64),
+        mem_ops=np.array(mem_ops_all, dtype=np.int64),
         coords=np.array(coords_all, dtype=np.int64),
         N=np.int64(Nx),
-        h=np.float64(deltax),
+        h=np.float64(2 / (Nx + 1)),
         P=np.int64(P),
         n_iter=np.int64(n_iter),
         rep=np.int64(args.rep),
