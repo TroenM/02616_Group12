@@ -161,24 +161,16 @@ def plot_overhead(s, figs, tag):
         return
     keys = ["f_compute", "f_comm_p2p", "f_comm_coll", "f_idle", "f_other"]
     labels = ["compute", "point-to-point comm", "collective comm", "idle (waiting for slowest)", "other"]
-    groups = list(d.groupby(["impl", "mapping", "N"]))
-    fig, axes = plt.subplots(1, len(groups), figsize=(3.6 * len(groups), 3.4),
-                             squeeze=False, sharey=True)
-    for ax, ((impl, mapping, N), g) in zip(axes[0], groups):
-        x = np.arange(len(g))
+    for (impl, mapping, N), g in d.groupby(["impl", "mapping", "N"]):
+        fig, ax = plt.subplots(figsize=(8, 5))
         bottom = np.zeros(len(g))
-        for i, (k, lab) in enumerate(zip(keys, labels)):
-            v = g[k].clip(lower=0).values
-            ax.bar(x, v, bottom=bottom, color=f"C{i}", width=0.7, label=lab)
-            bottom += v
-        ax.set_xticks(x)
-        ax.set_xticklabels(g.P.astype(str))
-        ax.set_xlabel("ranks P")
-        ax.set_ylim(0, 1.0)
-        ax.set_title(_label(impl, mapping, N))
-    axes[0][0].set_ylabel("fraction of P·T (core time)")
-    axes[0][-1].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.02, 1))
-    _save(fig, figs, f"overhead_{tag}.png")
+        for k, lab in zip(keys, labels):
+            ax.bar(g.P.astype(str), g[k].clip(lower=0), bottom=bottom, label=lab)
+            bottom += g[k].clip(lower=0).values
+        ax.set(xlabel="ranks P", ylabel="fraction of P·T (core time)", ylim=(0, 1),
+               title=_label(impl, mapping, N))
+        ax.legend(fontsize=9, loc="upper left", bbox_to_anchor=(1, 1))
+        _save(fig, figs, f"overhead_{tag}.png")
 
 
 def plot_imbalance(s, figs, tag):
