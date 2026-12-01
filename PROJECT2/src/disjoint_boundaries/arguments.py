@@ -1,6 +1,5 @@
 import argparse
 
-
 def tuple_type(strings):
     strings = strings.replace("(", "").replace(")", "")
     mapped_int = map(int, strings.split(","))
@@ -60,6 +59,7 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--rep", type=int, default=0)
     parser.add_argument("--outdir", type=str, default="results")
     parser.add_argument("--reorder", type=bool, default="True")
+    parser.add_argument("--dtype", type=str, default="float32")
 
     args = parser.parse_args()
     return args
