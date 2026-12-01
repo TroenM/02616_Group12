@@ -52,7 +52,7 @@ done > $RF
 cat $RF
 
 mpirun -n $P --map-by rankfile:file=$RF --bind-to core --report-bindings \
-    python3 main.py -N $N --maxit $MAXIT --dim $DIMS --tol 0 --tag scaling --rep $REP --outdir ../../results/divide_64_worst/
+    python3 main.py -N $N --maxit $MAXIT --dim $DIMS --tol 0 --tag scaling --rep $REP --outdir ../../results/divide_64_worst/ --reorder False
 JOB
 } | bsub
 done

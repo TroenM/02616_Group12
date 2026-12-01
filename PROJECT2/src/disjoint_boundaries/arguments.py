@@ -59,6 +59,7 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--mapping", type=str, default="default")
     parser.add_argument("--rep", type=int, default=0)
     parser.add_argument("--outdir", type=str, default="results")
+    parser.add_argument("--reorder", type=bool, default="True")
 
     args = parser.parse_args()
     return args
