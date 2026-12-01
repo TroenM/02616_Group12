@@ -1,5 +1,5 @@
-N=200
-MAXIT=5
+N=1000
+MAXIT=200
 PS=(1 2 4 8 12 24 48 64)
 
 mkdir -p outputs
@@ -23,9 +23,11 @@ bsub <<JOB
 #BSUB -q hpc
 #BSUB -R "select[model==XeonE5_2650v4]"
 #BSUB -W ${WALL}
-#BSUB -R "rusage[mem=${MEM}MB]"
-#BSUB -n ${P}
-#BSUB -R "${SPAN}"
+#BSUB -R "rusage[mem=2000MB]"
+#BSUB -n 96
+#BSUB -R "span[ptile=24]"
+
+
 
 source modules.sh
 source .venv/bin/activate
