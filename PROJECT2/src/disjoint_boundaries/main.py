@@ -71,6 +71,9 @@ t_comm_coll = 0.0
 cart_comm.Barrier()  # all ranks start the clock together
 t_total = -perf_counter()
 converged = False
+stagnated = True
+
+prev_residual = np.inf
 n_iter = 0
 for iter in range(MAXIT):
     n_iter += 1
@@ -155,18 +158,26 @@ for iter in range(MAXIT):
     global_res_sq = cart_comm.allreduce(res_sq, op=MPI.SUM)
     t_comm_coll += perf_counter()
     residual = (
-        6 * np.sqrt(global_res_sq / (Nx * Ny * Nz)) / delta**2
+        6.0 * np.sqrt(global_res_sq / (nx * ny * nz)) / delta**2
     )  # Convert to PDE residual
 
     if residual < TOL:
         converged = True
         break
 
+    # Catch stagnant solves
+    elif abs(residual - prev_residual) < TOL * residual and iter > 100:
+        stagnated = True
+        break 
+    prev_residual = residual
+
 t_total += perf_counter()
 t_other = t_total - (t_compute + t_comm_p2p + t_comm_coll)
 
 if rank == 0 and converged:
     print(f"Sovler converged using {n_iter} iterations")
+elif rank == 0 and stagnated:
+    print(f"Solver stagnated at {n_iter} iterations with residual {residual:.3e}")
 elif rank == 0:
     print(f"Solver did not reach tolerance in {n_iter} iterations")
 
