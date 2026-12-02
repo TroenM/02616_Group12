@@ -71,7 +71,7 @@ t_comm_coll = 0.0
 cart_comm.Barrier()  # all ranks start the clock together
 t_total = -perf_counter()
 converged = False
-stagnated = True
+stagnated = False
 
 prev_residual = np.inf
 n_iter = 0
@@ -155,20 +155,20 @@ for iter in range(MAXIT):
 
     # Collect residuals
     t_comm_coll -= perf_counter()
-    global_res_sq = cart_comm.allreduce(res_sq, op=MPI.SUM)
+    global_res_sq = cart_comm.allreduce(res_sq, op=MPI.MAX)
     t_comm_coll += perf_counter()
-    residual = (
-        6.0 * np.sqrt(global_res_sq / (nx * ny * nz)) / delta**2
-    )  # Convert to PDE residual
+    residual = 6.0 * np.sqrt(global_res_sq) / delta**2  # Convert to PDE residual
 
     if residual < TOL:
         converged = True
         break
 
     # Catch stagnant solves
-    elif abs(residual - prev_residual) < TOL * residual and iter > 100:
+    if iter == 0:
+        init_res = residual
+    elif residual / init_res < TOL**2:
         stagnated = True
-        break 
+        break
     prev_residual = residual
 
 t_total += perf_counter()
