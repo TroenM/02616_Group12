@@ -25,8 +25,8 @@ TOL = args.tol
 REORDER = args.reorder
 DTYPE = args.dtype
 
-np_dtype = np.float64 if DTYPE=="float64" else np.float32 
-mpi_dtype = MPI.DOUBLE if DTYPE=="float64" else MPI.FLOAT 
+np_dtype = np.float64 if DTYPE == "float64" else np.float32
+mpi_dtype = MPI.DOUBLE if DTYPE == "float64" else MPI.FLOAT
 
 # Define cartesian communicator
 comm = MPI.COMM_WORLD
@@ -48,6 +48,7 @@ for axis in range(3):
 functions_handler = FunctionHandler((Nx, Ny, Nz), dims, coords)
 nx, ny, nz = functions_handler.get_local_n()
 deltasq_rhs = functions_handler.get_deltasq_rhs().astype(np_dtype)
+delta = 2.0 / (Nx + 1)
 
 # Define the communication datatypes
 datatypes = create_comm_datatypes(nx, ny, nz, mpi_dtype)
@@ -69,7 +70,7 @@ t_comm_p2p = 0.0
 t_comm_coll = 0.0
 cart_comm.Barrier()  # all ranks start the clock together
 t_total = -perf_counter()
-
+converged = False
 n_iter = 0
 for iter in range(MAXIT):
     n_iter += 1
@@ -153,12 +154,21 @@ for iter in range(MAXIT):
     t_comm_coll -= perf_counter()
     global_res_sq = cart_comm.allreduce(res_sq, op=MPI.SUM)
     t_comm_coll += perf_counter()
-    residual = np.sqrt(global_res_sq)
+    residual = (
+        6 * np.sqrt(global_res_sq / (Nx * Ny * Nz)) / delta**2
+    )  # Convert to PDE residual
+
     if residual < TOL:
+        converged = True
         break
 
 t_total += perf_counter()
 t_other = t_total - (t_compute + t_comm_p2p + t_comm_coll)
+
+if rank == 0 and converged:
+    print(f"Sovler converged using {n_iter} iterations")
+elif rank == 0:
+    print(f"Solver did not reach tolerance in {n_iter} iterations")
 
 ###########################################
 #### Computation done packaging output ####
@@ -257,4 +267,3 @@ if rank == 0:
         meta=meta,
     )
     print(f"Saved {out_path}")
-
