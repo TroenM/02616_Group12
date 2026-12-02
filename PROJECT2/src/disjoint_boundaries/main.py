@@ -166,9 +166,9 @@ for iter in range(MAXIT):
         break
 
     # Catch stagnant solves
-    elif abs(residual - prev_residual) < TOL * residual and iter > 100:
-        stagnated = True
-        break 
+    # elif abs(residual - prev_residual) < TOL * residual and iter > 100:
+    #     stagnated = True
+    #     break 
     prev_residual = residual
 
 t_total += perf_counter()
