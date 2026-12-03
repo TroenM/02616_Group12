@@ -31,5 +31,5 @@ for i,run in enumerate(runs_of_interest):
 ax.set_ylabel("Memory Bandwidth (GB/s)")
 ax.tick_params(axis="x", rotation=-25)  # Prevents long run names from overlapping
 ax.hlines(8*76.8, 0, 3, color = "Black", linestyles="--", alpha = 0.5)
-ax.text(.8, 8*76.8 + 5, f"Theoretical max: {4*75.8} GB/s")
+ax.text(.8, 8*76.8 + 5, f"Theoretical max: {8*75.8} GB/s")
 fig.savefig("figs/test/memory_bandwidth.png", bbox_inches="tight", dpi = 600)
