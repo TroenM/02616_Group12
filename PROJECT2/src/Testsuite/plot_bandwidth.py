@@ -13,15 +13,16 @@ names = [
     "64 worst",
     "96 slab"
 ]
+Ps = [64, 64, 64, 96]
 
 fig, ax = plt.subplots()
 
 def countbandwidth(df):
-    return 4 * np.sum(df["mem_ops"]) / 1024**3 / np.max(df["timers"][:, 0])
+    return 4*np.sum(df["mem_ops"]) / 1024**3 / np.max(df["timers"][:, 1])
 
 x_pos = -0.2
 for i,run in enumerate(runs_of_interest):
-    df = np.load(f"results/{run}/scaling/disjoint_boundaries/default/N1000_P64_rep0.npz")
+    df = np.load(f"results/{run}/scaling/disjoint_boundaries/default/N1000_P{Ps[i]}_rep0.npz")
     memband = countbandwidth(df)
     ax.bar(names[i], memband)
     ax.text(x_pos, memband + 2, f"{memband:.2f}")
@@ -29,6 +30,6 @@ for i,run in enumerate(runs_of_interest):
 
 ax.set_ylabel("Memory Bandwidth (GB/s)")
 ax.tick_params(axis="x", rotation=-25)  # Prevents long run names from overlapping
-ax.hlines(4*76.8, 0, 3, color = "Black", linestyles="--", alpha = 0.5)
-ax.text(.8, 4*76.8 + 5, f"Theoretical max: {4*75.8} GB/s")
+ax.hlines(8*76.8, 0, 3, color = "Black", linestyles="--", alpha = 0.5)
+ax.text(.8, 8*76.8 + 5, f"Theoretical max: {4*75.8} GB/s")
 fig.savefig("figs/test/memory_bandwidth.png", bbox_inches="tight", dpi = 600)
