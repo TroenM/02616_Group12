@@ -21,7 +21,7 @@ for i in "${!PS[@]}"; do
 #BSUB -e outputs/strong_N${N}_P${P}_worst_%J_%I.err
 #BSUB -q hpcintro
 #BSUB -R "select[model==XeonE5_2650v4]"
-#BSUB -W 02:59
+#BSUB -W 00:58
 #BSUB -R "rusage[mem=2000MB]"
 #BSUB -n 96
 #BSUB -R "span[ptile=24]"
@@ -52,7 +52,7 @@ done > $RF
 cat $RF
 
 mpirun -n $P --map-by rankfile:file=$RF --bind-to core --report-bindings \
-    python3 main.py -N $N --maxit $MAXIT --dim $DIMS --tol 0 --tag scaling --rep $REP --outdir ../../results/divide_64_worst/ --reorder False
+    python3 main.py -N $N --maxit $MAXIT --dim $DIMS --tol 0 --tag scaling --rep $REP --outdir ../../results/divide_64_worst/ --no-reorder
 JOB
 } | bsub
 done

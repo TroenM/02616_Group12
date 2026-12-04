@@ -23,7 +23,7 @@ bsub <<JOB
 #BSUB -e outputs/strong_N${N}_P${P}_%J_%I.err
 #BSUB -q hpcintro
 #BSUB -R "select[model==XeonE5_2650v4]"
-#BSUB -W 02:59
+#BSUB -W 01:00
 #BSUB -R "rusage[mem=2000MB]"
 #BSUB -n 96
 #BSUB -R "span[ptile=24]"
