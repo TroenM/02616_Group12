@@ -23,7 +23,7 @@ bsub <<JOB
 #BSUB -q hpcintro
 #BSUB -R "select[model==XeonE5_2650v4]"
 #BSUB -W ${WALL}
-#BSUB -R "rusage[mem=${MEM}MB]"
+#BSUB -R "rusage[mem=2000MB]"
 #BSUB -n ${P}
 #BSUB -R "${SPAN}"
 

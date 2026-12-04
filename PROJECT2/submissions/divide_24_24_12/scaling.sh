@@ -1,5 +1,5 @@
-N=200
-MAXIT=5
+N=1000
+MAXIT=200
 PS=(1 2 4 8 12 24 48 64)
 
 mkdir -p outputs
@@ -8,7 +8,7 @@ mkdir -p results/divide_work_24_24_12
 
 for P in "${PS[@]}"; do
     # wall time: ~30 min per iteration on 1 core, divided by P, plus margin
-    MIN=$(( 30 * MAXIT / P + 15 ))
+    MIN=$(( 6 * MAXIT / 60 / P + 15 ))   # ~6 s/iter on 1 core, generous
     WALL=$(printf "%02d:%02d" $(( MIN / 60 )) $(( MIN % 60 )))
     # memory per core: ~6 GB total at N=500, split over P ranks, plus 1 GB
     MEM=$(( 6000 / P + 1000 ))
@@ -20,12 +20,14 @@ bsub <<JOB
 #BSUB -J strong_N${N}_P${P}[1-3]
 #BSUB -o outputs/strong_N${N}_P${P}_%J_%I.out
 #BSUB -e outputs/strong_N${N}_P${P}_%J_%I.err
-#BSUB -q hpc
+#BSUB -q hpcintro
 #BSUB -R "select[model==XeonE5_2650v4]"
 #BSUB -W ${WALL}
-#BSUB -R "rusage[mem=${MEM}MB]"
-#BSUB -n ${P}
-#BSUB -R "${SPAN}"
+#BSUB -R "rusage[mem=2000MB]"
+#BSUB -n 96
+#BSUB -R "span[ptile=24]"
+
+
 
 source modules.sh
 source .venv/bin/activate

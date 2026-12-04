@@ -204,6 +204,7 @@ def plot_convergence(s, figs, tag="conv"):
     ax.set_yscale("log")
     ax.set_xlabel("grid spacing h")
     ax.set_ylabel("max-norm error vs exact solution")
+    ax.set_title("Convergence")
     ax.legend(fontsize=7)
     _save(fig, figs, "convergence.png")
 

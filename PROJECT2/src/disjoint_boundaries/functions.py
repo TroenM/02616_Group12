@@ -58,8 +58,8 @@ def jacobi_iteration(
     j_range: tuple[int, int],
     k_range: tuple[int, int],
 ):
-    residual_sq = 0.0 
-    one_over_six = 1.0 / 6.0  # Ruff formats this weirdly, so it is precomputed here
+    residual_sq = 0.0
+    one_over_six = u_curr.dtype.type(1.0 / 6.0)  # Ruff formats this weirdly, so it is precomputed here
 
     for i in range(*i_range):
         for j in range(*j_range):

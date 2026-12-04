@@ -1,21 +1,35 @@
-from Testsuite.plots import load_runs
+import numpy as np
 import matplotlib.pyplot as plt
 
-df = load_runs("results/divide_work_24_24_12/memory_bandwidth/disjoint_boundaries")
-
-print(df.columns)
+runs_of_interest = [
+    "divide_64_evenly_MAXIT_200",
+    "divide_64_sausage",
+    "divide_64_worst",
+    "divide_96_evenly",
+]
+names = [
+    "64 slab",
+    "64 pencil",
+    "64 worst",
+    "96 slab"
+]
+Ps = [64, 64, 64, 96]
 
 fig, ax = plt.subplots()
-N = df["N"].values 
-T = df["t_compute_max"].values 
-maxit = 200
 
-mops = N**3 * 4*(9)  * maxit
-mops_per_second = mops/T
+def countbandwidth(df):
+    return 4*np.sum(df["mem_ops"]) / 1024**3 / np.max(df["timers"][:, 1])
 
+x_pos = -0.2
+for i,run in enumerate(runs_of_interest):
+    df = np.load(f"results/{run}/scaling/disjoint_boundaries/default/N1000_P{Ps[i]}_rep0.npz")
+    memband = countbandwidth(df)
+    ax.bar(names[i], memband)
+    ax.text(x_pos, memband + 2, f"{memband:.2f}")
+    x_pos += 1
 
-ax.plot(N, mops_per_second/10**9)
-ax.set_xlabel("N")
-ax.set_ylabel("Memory ops/second [GB/s]")
-
-fig.savefig("figs/divide_work_24_24_12/mem_bandwidth.png", dpi = 200)
+ax.set_ylabel("Memory Bandwidth (GB/s)")
+ax.tick_params(axis="x", rotation=-25)  # Prevents long run names from overlapping
+ax.hlines(8*76.8, 0, 3, color = "Black", linestyles="--", alpha = 0.5)
+ax.text(.8, 8*76.8 + 5, f"Theoretical max: {8*75.8} GB/s")
+fig.savefig("figs/test/memory_bandwidth.png", bbox_inches="tight", dpi = 600)

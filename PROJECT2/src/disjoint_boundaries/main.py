@@ -3,14 +3,15 @@ import os
 from time import perf_counter
 
 import numpy as np
+
 # Need to import njit before mpi to avoid segfaults
 
 
-from disjoint_boundaries.arguments import get_args # isort: skip
-from disjoint_boundaries.functions import jacobi_iteration, FunctionHandler # isort: skip
+from disjoint_boundaries.arguments import get_args  # isort: skip
+from disjoint_boundaries.functions import jacobi_iteration, FunctionHandler  # isort: skip
 from disjoint_boundaries.mpi_helper import (
     create_comm_datatypes,
-) # isort: skip
+)  # isort: skip
 
 from mpi4py import MPI  # isort: skip
 
@@ -22,6 +23,10 @@ Nx, Ny, Nz = args.nodes
 MAXIT = args.maxit
 TOL = args.tol
 REORDER = args.reorder
+DTYPE = args.dtype
+
+np_dtype = np.float64 if DTYPE == "float64" else np.float32
+mpi_dtype = MPI.DOUBLE if DTYPE == "float64" else MPI.FLOAT
 
 # Define cartesian communicator
 comm = MPI.COMM_WORLD
@@ -42,17 +47,18 @@ for axis in range(3):
 
 functions_handler = FunctionHandler((Nx, Ny, Nz), dims, coords)
 nx, ny, nz = functions_handler.get_local_n()
-detlasq_rhs = functions_handler.get_deltasq_rhs().astype(np.float32)
+deltasq_rhs = functions_handler.get_deltasq_rhs().astype(np_dtype)
+delta = 2.0 / (Nx + 1)
 
 # Define the communication datatypes
-datatypes = create_comm_datatypes(nx, ny, nz, MPI.FLOAT)
+datatypes = create_comm_datatypes(nx, ny, nz, mpi_dtype)
 
 # Define solution buffers with halo regions
-u_curr = np.zeros((nx + 2, ny + 2, nz + 2), dtype=np.float32)
+u_curr = np.zeros((nx + 2, ny + 2, nz + 2), dtype=np_dtype)
 u_new = np.zeros_like(u_curr)
 
 # Warm-up JIT with the exact argument types used in the loop
-jacobi_iteration(u_curr, u_new, detlasq_rhs, (1, 2), (1, 2), (1, 2))
+jacobi_iteration(u_curr, u_new, deltasq_rhs, (1, 2), (1, 2), (1, 2))
 
 # Main loop
 recv_reqs = []
@@ -62,12 +68,17 @@ t_setup += perf_counter()
 t_compute = 0.0
 t_comm_p2p = 0.0
 t_comm_coll = 0.0
-cart_comm.Barrier()          # all ranks start the clock together
+cart_comm.Barrier()  # all ranks start the clock together
 t_total = -perf_counter()
+converged = False
+stagnated = False
 
+prev_residual = np.inf
 n_iter = 0
 for iter in range(MAXIT):
     n_iter += 1
+    if rank == 0 and iter % (MAXIT // 10) == 0:
+        print(f"{iter}/{MAXIT}")
     # Post boundary send/recv requests
     recv_reqs = []
     send_reqs = []
@@ -100,7 +111,7 @@ for iter in range(MAXIT):
     # Compute interior points
     res_sq = 0
     t_compute -= perf_counter()
-    res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (2, ny), (2, nz))
+    res_sq += jacobi_iteration(u_curr, u_new, deltasq_rhs, (2, nx), (2, ny), (2, nz))
     t_compute += perf_counter()
 
     # TODO: Consider whether we need to wait for all recv_reqs to finish before fitting boundaries
@@ -110,19 +121,27 @@ for iter in range(MAXIT):
 
     # X faces (full j and k)
     t_compute -= perf_counter()
-    res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (1, 2), (1, ny + 1), (1, nz + 1))
+    res_sq += jacobi_iteration(
+        u_curr, u_new, deltasq_rhs, (1, 2), (1, ny + 1), (1, nz + 1)
+    )
     if nx > 1:
-        res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (nx, nx + 1), (1, ny + 1), (1, nz + 1))
+        res_sq += jacobi_iteration(
+            u_curr, u_new, deltasq_rhs, (nx, nx + 1), (1, ny + 1), (1, nz + 1)
+        )
 
     # Y faces (interior i, full k)
-    res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (1, 2), (1, nz + 1))
+    res_sq += jacobi_iteration(u_curr, u_new, deltasq_rhs, (2, nx), (1, 2), (1, nz + 1))
     if ny > 1:
-        res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (ny, ny + 1), (1, nz + 1))
+        res_sq += jacobi_iteration(
+            u_curr, u_new, deltasq_rhs, (2, nx), (ny, ny + 1), (1, nz + 1)
+        )
 
     # Z faces (interior i and j)
-    res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (2, ny), (1, 2))
+    res_sq += jacobi_iteration(u_curr, u_new, deltasq_rhs, (2, nx), (2, ny), (1, 2))
     if nz > 1:
-        res_sq += jacobi_iteration(u_curr, u_new, detlasq_rhs, (2, nx), (2, ny), (nz, nz + 1))
+        res_sq += jacobi_iteration(
+            u_curr, u_new, deltasq_rhs, (2, nx), (2, ny), (nz, nz + 1)
+        )
 
     t_compute += perf_counter()
 
@@ -136,14 +155,31 @@ for iter in range(MAXIT):
 
     # Collect residuals
     t_comm_coll -= perf_counter()
-    global_res_sq = cart_comm.allreduce(res_sq, op=MPI.SUM)
+    global_res_sq = cart_comm.allreduce(res_sq, op=MPI.MAX)
     t_comm_coll += perf_counter()
-    residual = np.sqrt(global_res_sq)
+    residual = 6.0 * np.sqrt(global_res_sq) / delta**2  # Convert to PDE residual
+
     if residual < TOL:
+        converged = True
         break
+
+    # Catch stagnant solves
+    if iter == 0:
+        init_res = residual
+    elif residual / init_res < TOL**2:
+        stagnated = True
+        break
+    prev_residual = residual
 
 t_total += perf_counter()
 t_other = t_total - (t_compute + t_comm_p2p + t_comm_coll)
+
+if rank == 0 and converged:
+    print(f"Sovler converged using {n_iter} iterations")
+elif rank == 0 and stagnated:
+    print(f"Solver stagnated at {n_iter} iterations with residual {residual:.3e}")
+elif rank == 0:
+    print(f"Solver did not reach tolerance in {n_iter} iterations")
 
 ###########################################
 #### Computation done packaging output ####
@@ -202,6 +238,9 @@ cart_comm.Free()
 
 # Save everything
 if rank == 0:
+    print(f"{error_Linf=}")
+    print(f"{residual=}")
+
     mapping = getattr(args, "mapping", "default")
     out_dir = os.path.join(args.outdir, args.tag, args.impl, mapping)
     os.makedirs(out_dir, exist_ok=True)
