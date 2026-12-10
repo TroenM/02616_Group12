@@ -2,10 +2,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 runs_of_interest = [
-    "divide_64_evenly_MAXIT_200",
-    "divide_64_sausage",
-    "divide_64_worst",
-    "divide_96_evenly",
+    "divide_64_evenly_N1000",
+    "divide_64_sausage_N1000",
+    "divide_64_worst_N1000",
+    "divide_96_evenly_N1000",
 ]
 names = [
     "64 slab",
