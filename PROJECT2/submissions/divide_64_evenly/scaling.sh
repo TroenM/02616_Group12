@@ -1,9 +1,11 @@
 N=1000
 MAXIT=200
-PS=(1 2 4 8 12 24 48 64)
+#PS=(1 2 4 8 12 24 48 64)
+PS=(64)
 # package = socket; socket 0 = cpus 0-11, socket 1 = cpus 12-23
 # 12 RANKS DOES NOT WORK!! It just distributes all 3 ranks on socket1 and none on socket2 :^(
-MAPS=(1:node 1:node 1:node 1:package 3:node 3:package 6:package 8:package)
+#MAPS=(1:node 1:node 1:node 1:package 3:node 3:package 6:package 8:package)
+MAPS=(8:package)
 
 mkdir -p outputs
 mkdir -p results/divide_64_evenly_MAXIT_200
@@ -35,6 +37,6 @@ cd src/disjoint_boundaries
 REP=\$((LSB_JOBINDEX - 1))
 echo "\$LSB_MCPU_HOSTS"
 mpirun -n ${P} --map-by ppr:${MAP} --bind-to core --report-bindings \
-    python3 main.py -N ${N} --maxit ${MAXIT} --tol 0 --tag scaling --rep \$REP --outdir ../../results/divide_64_evenly_MAXIT_200/
+    python3 main.py -N ${N} --maxit ${MAXIT} --tol 0 --tag scaling --rep \$REP --outdir ../../results/divide_64_evenly/
 JOB
 done

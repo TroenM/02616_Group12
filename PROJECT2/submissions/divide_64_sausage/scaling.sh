@@ -1,8 +1,10 @@
 N=1000
 MAXIT=200
-PS=(1 2 4 8 12 24 48 64)
+# PS=(1 2 4 8 12 24 48 64)
+PS=(64)
 # MPI.Compute_dims(P, 3) for each P, passed explicitly with --dim so the rankfile matches
-DIMS=("1,1,1" "2,1,1" "2,2,1" "2,2,2" "3,2,2" "4,3,2" "4,4,3" "4,4,4")
+#DIMS=("1,1,1" "2,1,1" "2,2,1" "2,2,2" "3,2,2" "4,3,2" "4,4,3" "4,4,4")
+DIMS=("4,4,4")
 
 mkdir -p outputs
 mkdir -p results/divide_64_sausage

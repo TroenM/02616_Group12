@@ -1,9 +1,11 @@
 N=1000
 MAXIT=200
-PS=(1 2 4 8 12 24 48 64 80 96)
+#PS=(1 2 4 8 12 24 48 64 80 96)
+PS=(96)
 # package = socket; socket 0 = cpus 0-11, socket 1 = cpus 12-23
 # 12 RANKS DOES NOT WORK!! It just distributes all 3 ranks on socket1 and none on socket2 :^(
-MAPS=(1:node 1:node 1:node 1:package 3:node 3:package 6:package 8:package 10:package 12:package)
+#MAPS=(1:node 1:node 1:node 1:package 3:node 3:package 6:package 8:package 10:package 12:package)
+MAPS=(12:package)
 
 mkdir -p outputs
 mkdir -p results/divide_96_evenly
