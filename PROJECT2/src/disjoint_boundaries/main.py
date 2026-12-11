@@ -37,7 +37,7 @@ P = cart_comm.Get_size()
 coords = cart_comm.Get_coords(rank)
 
 if rank == 0:
-    print(f"{MAXIT=}, {TOL=}, {dims=}, {Nx=}")
+    print(f"{MAXIT=}, {TOL=}, {dims=}, {Nx=}, {REORDER=}")
 
 # Link communications across ranks
 neighbors = {}
